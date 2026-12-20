@@ -311,6 +311,29 @@ describe("findOutputLinks", () => {
     // The backtracking patterns took over 150 ms for the first four lines alone; a linear scan takes well under 1 ms.
     expect(performance.now() - t0).toBeLessThan(50);
   });
+  it("links a logger-printed class name without a file in the line", () => {
+    expect(files("2026-12-20 10:00:00 INFO com.acme.OrderController — order placed")).toEqual([
+      {
+        path: "com/acme/OrderController",
+        resolve: "name",
+        className: "com.acme.OrderController",
+        text: "com.acme.OrderController",
+      },
+    ]);
+    expect(files("INFO c.acme.OrderController started")).toMatchObject([
+      { className: "c.acme.OrderController", path: "c/acme/OrderController" },
+    ]);
+    // A trailing method name is prose: a frame with a location is linked by its file:line instead.
+    expect(files("at com.acme.Foo.bar(Foo.java:3)")).toMatchObject([{ path: "com/acme/Foo.java", line: 3 }]);
+    expect(files("at com.example.app.Gen.run(Unknown Source:2)")).toEqual([]);
+    // A method name that is not followed by a frame parenthesis is prose, and so are versions
+    // and sentence words: only a dotted name ending in the class links.
+    expect(files("running com.acme.Foo.bar now")).toEqual([]);
+    expect(files("upgraded to 1.2.3 today")).toEqual([]);
+    expect(files("see docs at example.org/guide for e.g. details")).toEqual([]);
+    expect(files("com/acme/OrderController.kt:12 ran")).toMatchObject([{ resolve: "path" }]);
+    expect(files("host https://registry.com.acme.Foo served")).toEqual([]);
+  });
 });
 
 describe("joinPath", () => {

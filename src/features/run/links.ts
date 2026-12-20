@@ -57,6 +57,9 @@ const PYTHON_RE = /File "([^"]+)", line (\d+)/g;
 const JVM_FRAME_RE = /\(([\p{L}\p{M}\w$.-]+\.(?:java|kt|kts|scala|groovy|clj)):(\d+)\)/gu;
 const NODE_SUFFIX_RE = /(\.[A-Za-z]\w{0,9}):(\d+):(\d+)/g;
 const GENERIC_SUFFIX_RE = /(\.[A-Za-z]\w{0,9})(?::\[?(\d+)(?::(\d+)|,(\d+)\])?|\((\d+)(?:,(\d+))?\))/g;
+// A dotted name printed by a logger (`com.acme.OrderController`, the abbreviated
+// `c.acme.OrderController`): anchored on a non-name character, so scanning stays linear.
+const JVM_LOG_CLASS_RE = /(?:^|[^\w$./:\\-])([a-z][\w$]*(?:\.[A-Za-z_][\w$]*)+)/g;
 
 function isWord(c: number): boolean {
   return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
@@ -270,6 +273,20 @@ function makeOverlapFilter(existing: readonly OutputLink[]): (s: number, e: numb
   };
 }
 
+/**
+ * The target of a logger-printed class name at `[start, end)` (`com.acme.OrderController`, the
+ * abbreviated `c.acme.OrderController`): `null` when the name is not a class a logger prints —
+ * the last segment must start with a capital (a trailing lowercase method name is prose, and a
+ * digits-only segment is a version).
+ */
+function logClassTarget(name: string): FileTarget | null {
+  const className = name;
+  const last = className.slice(className.lastIndexOf(".") + 1);
+  if (!/^[A-Z]/.test(last) || /^\d/.test(last)) return null;
+  const pkg = className.includes(".") ? className.slice(0, className.lastIndexOf(".")).replace(/\./g, "/") : "";
+  return { path: pkg ? `${pkg}/${last}` : last, resolve: "name", className };
+}
+
 /** Finds non-overlapping links in `text`; earlier (more specific) patterns win. */
 export function findOutputLinks(text: string): OutputLink[] {
   // Lifting this limit made streaming wide rows full of links drop frames in WebKit.
@@ -278,7 +295,7 @@ export function findOutputLinks(text: string): OutputLink[] {
   const hasParen = text.includes("(");
   const hasDot = text.includes(".");
   const hasPython = text.includes('File "');
-  if (!hasColon && !hasParen && !hasPython) return [];
+  if (!hasColon && !hasParen && !hasPython && !hasDot) return [];
 
   let links: OutputLink[] = [];
 
@@ -304,9 +321,11 @@ export function findOutputLinks(text: string): OutputLink[] {
     links = mergeLinks(links, added);
   }
 
+  let frameClasses = new Set<string>();
   if (hasParen && hasColon && hasDot) {
     const free = makeOverlapFilter(links);
     const added: OutputLink[] = [];
+    frameClasses = new Set<string>();
     JVM_FRAME_RE.lastIndex = 0;
     for (let m = JVM_FRAME_RE.exec(text); m; m = JVM_FRAME_RE.exec(text)) {
       const parenIdx = m.index;
@@ -314,12 +333,14 @@ export function findOutputLinks(text: string): OutputLink[] {
       const lineStr = m[2]!;
       const start = parenIdx + 1;
       const end = start + file.length + 1 + lineStr.length;
+      const className = jvmClassBefore(text, parenIdx);
+      if (className) frameClasses.add(className);
       if (free(start, end)) {
         added.push({
           kind: "file",
           start,
           end,
-          target: jvmFrameTarget(jvmClassBefore(text, parenIdx), file, num(lineStr)),
+          target: jvmFrameTarget(className, file, num(lineStr)),
         });
       }
     }
@@ -398,6 +419,23 @@ export function findOutputLinks(text: string): OutputLink[] {
             resolve: "path",
           },
         });
+      }
+    }
+    links = mergeLinks(links, added);
+  }
+
+  if (hasDot) {
+    const free = makeOverlapFilter(links);
+    const added: OutputLink[] = [];
+    JVM_LOG_CLASS_RE.lastIndex = 0;
+    for (let m = JVM_LOG_CLASS_RE.exec(text); m; m = JVM_LOG_CLASS_RE.exec(text)) {
+      const start = m.index + m[0].length - m[1]!.length;
+      const end = m.index + m[0].length;
+      const target = logClassTarget(m[1]!);
+      // A stack frame already names its class in the `(File.java:line)` link: only a class name a
+      // logger prints without a file gets its own link, and never one the frame covers.
+      if (target && !frameClasses.has(target.className!) && free(start, end)) {
+        added.push({ kind: "file", start, end, target });
       }
     }
     links = mergeLinks(links, added);

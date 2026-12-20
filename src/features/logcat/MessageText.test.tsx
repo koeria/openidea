@@ -70,7 +70,11 @@ describe("Logcat stack frame links", () => {
     expect(frames("at com.example.app.Gen.run(Unknown Source)")).toEqual([]);
     expect(frames("at java.lang.Thread.sleep(Native Method)")).toEqual([]);
     expect(frames("... 12 more")).toEqual([]);
-    expect(frames("Caused by: java.lang.IllegalStateException: boom")).toEqual([]);
+    // No frame location, but the printed exception class itself now links to its source.
+    expect(frames("Caused by: java.lang.IllegalStateException: boom")[0]).toMatchObject({
+      className: "java.lang.IllegalStateException",
+      path: "java/lang/IllegalStateException",
+    });
   });
 
   it("links a framework frame too: its class decides when it is opened", () => {
