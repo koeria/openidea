@@ -27,7 +27,13 @@ pub struct SurefireConfig {
 }
 
 /// The Surefire configuration of the Maven module at `module` (absolute), if it is one.
-pub fn surefire_config(root: &Path, cache_dir: &Path, model: &MavenModel, module: &Path) -> Option<SurefireConfig> {
+pub fn surefire_config(
+    root: &Path,
+    cache_dir: &Path,
+    model: &MavenModel,
+    module: &Path,
+    local_repo: Option<&Path>,
+) -> Option<SurefireConfig> {
     let same = |a: &Path, b: &Path| dunce::canonicalize(a).ok() == dunce::canonicalize(b).ok();
     let project = model.projects.iter().find(|p| same(&root.join(&p.dir), module))?;
     let pom = root.join(&project.pom);
@@ -69,6 +75,11 @@ pub fn surefire_config(root: &Path, cache_dir: &Path, model: &MavenModel, module
         ("project.version", project.version.clone()),
     ] {
         props.entry(key.into()).or_insert(value);
+    }
+    // `${settings.localRepository}`: the effective local repository the build uses (else it stays
+    // empty, as any other unknown expression).
+    if let Some(repo) = local_repo {
+        props.entry("settings.localRepository".into()).or_insert(repo.to_string_lossy().into_owned());
     }
     Some(read(&element, &props, own))
 }
@@ -187,7 +198,7 @@ mod tests {
         std::fs::write(root.join("pom.xml"), POM).unwrap();
         let cache = root.join("cache");
         std::fs::create_dir_all(&cache).unwrap();
-        let config = surefire_config(root, &cache, &model(root), root).unwrap();
+        let config = surefire_config(root, &cache, &model(root), root, None).unwrap();
         let d = root.to_string_lossy();
         assert_eq!(
             config.arg_line,
@@ -204,9 +215,32 @@ mod tests {
         // A sync's effective POM wins: it has what the module inherits.
         let effective = POM.replace("<argLine>", "<argLine>-Xmx1g ").replace("<TZ>UTC</TZ>", "<TZ>Asia/Tokyo</TZ>");
         std::fs::write(cache.join("effective-pom-0.xml"), format!("<projects>{effective}</projects>")).unwrap();
-        let config = surefire_config(root, &cache, &model(root), root).unwrap();
+        let config = surefire_config(root, &cache, &model(root), root, None).unwrap();
         assert_eq!(config.arg_line[0], "-Xmx1g");
         assert_eq!(config.environment["TZ"], "Asia/Tokyo");
+    }
+
+
+    #[test]
+    fn resolves_the_local_repository_expression() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(
+            root.join("pom.xml"),
+            r#"<project>
+              <groupId>com.example</groupId><artifactId>orders</artifactId><version>1</version>
+              <build><plugins><plugin>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration><argLine>-javaagent:"${settings.localRepository}/org/aspectj.jar"</argLine></configuration>
+              </plugin></plugins></build>
+            </project>"#,
+        ).unwrap();
+        let repo = root.join("m2repo");
+        let config = surefire_config(root, &root.join("cache"), &model(root), root, Some(&repo)).unwrap();
+        assert_eq!(config.arg_line, [format!("-javaagent:{}/org/aspectj.jar", root.join("m2repo").to_string_lossy())]);
+        // Without the repository the expression stays empty, as before.
+        let config = surefire_config(root, &root.join("cache"), &model(root), root, None).unwrap();
+        assert_eq!(config.arg_line, ["-javaagent:/org/aspectj.jar"]);
     }
 
     #[test]
