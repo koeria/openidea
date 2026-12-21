@@ -32,6 +32,17 @@ pub(super) fn source_encoding(documents: &ide_workspace::Documents, file: &Path)
     }
 }
 
+/// The project encoding the user chose (Settings › Editor › File Encodings) as a Java charset
+/// name, when they set it to something other than UTF-8: it compiles sources whose POM names
+/// no encoding (#11792).
+fn project_encoding(settings: &Settings) -> Option<String> {
+    let label = settings.editor.encodings.project.trim();
+    if label.is_empty() || label.eq_ignore_ascii_case("utf-8") || label.eq_ignore_ascii_case("utf8") {
+        return None;
+    }
+    encoding_rs::Encoding::for_label(label.as_bytes()).map(|encoding| encoding.name().to_owned())
+}
+
 /// Cancellable with `cancel_request(request)`.
 /// Builds according to `policy`, then resolves the runtime (or test)
 /// classpath and the JDK of the module at `module` (absolute, or relative to the project root).
@@ -386,6 +397,7 @@ impl ServiceBuild<'_> {
                 .map(|jdk| jdk.home)
         };
         let version = ide_sdk::java::java_build_version();
+        let project_encoding = project_encoding(settings);
         let build = JavaBuild {
             root,
             model: self.model,
@@ -395,6 +407,7 @@ impl ServiceBuild<'_> {
             local_repo: ide_sdk::apply::maven_local_repository(root, settings),
             ignored_maven_compile_goals: &settings.languages.java.maven.ignored_compile_goals,
             javac_heap_mb: settings.build.javac_heap_mb,
+            project_encoding: project_encoding.as_deref(),
             service: self.service,
             jdk: &jdk,
         };

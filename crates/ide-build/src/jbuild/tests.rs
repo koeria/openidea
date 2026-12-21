@@ -388,6 +388,7 @@ impl Fixture {
             local_repo: None,
             ignored_maven_compile_goals,
             javac_heap_mb: None,
+            project_encoding: None,
             service: &self.service,
             jdk: &|_| None,
         }
@@ -1022,6 +1023,19 @@ fn ant_patterns_match_like_maven() {
 }
 
 #[test]
+fn the_compile_encoding_falls_back_to_the_chosen_project_encoding() {
+    assert_eq!(effective_encoding(Some(" ISO-8859-15 "), None), Some("ISO-8859-15"));
+    assert_eq!(effective_encoding(None, Some("GBK")), Some("GBK"));
+    assert_eq!(effective_encoding(Some("  "), Some("GBK")), Some("GBK"));
+    // The compiler plugin's own encoding wins over the IDE setting, and the default UTF-8
+    // setting changes nothing (javac's default).
+    assert_eq!(effective_encoding(Some("ISO-8859-1"), Some("GBK")), Some("ISO-8859-1"));
+    assert_eq!(effective_encoding(None, Some("utf-8")), None);
+    assert_eq!(effective_encoding(None, Some("UTF8")), None);
+    assert_eq!(effective_encoding(None, None), None);
+}
+
+#[test]
 fn javac_options_follow_the_compiler_configuration() {
     let set = SourceSet {
         output: PathBuf::from("/o"),
@@ -1283,6 +1297,7 @@ fn leaves_gradle_projects_with_other_compilers_to_gradle() {
         local_repo: None,
         ignored_maven_compile_goals: &[],
         javac_heap_mb: None,
+        project_encoding: None,
         service: &f.service,
         jdk: &jdk,
     };
@@ -2589,6 +2604,7 @@ fn parallel_compilation_matches_sequential_outputs_byte_for_byte() {
             local_repo: None,
             ignored_maven_compile_goals: &[],
             javac_heap_mb: None,
+            project_encoding: None,
             service: &service,
             jdk: &jdk,
         };

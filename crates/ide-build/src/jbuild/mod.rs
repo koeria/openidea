@@ -523,6 +523,9 @@ pub struct JavaBuild<'a> {
     /// Explicit Maven goals the project's settings allow the IDE to skip in compile phases.
     pub ignored_maven_compile_goals: &'a [String],
     pub javac_heap_mb: Option<u32>,
+    /// The project encoding the user chose (Settings › Editor › File Encodings), applied when
+    /// the compiler plugin names none (#11792).
+    pub project_encoding: Option<&'a str>,
     pub service: &'a JavaBuildService,
     /// The JDK home that compiles for a release, when Maven's environment names none.
     pub jdk: &'a (dyn Fn(Option<u32>) -> Option<PathBuf> + Sync),
@@ -765,6 +768,18 @@ fn walk_files(root: &Path, cancel: &CancellationToken, found: &mut dyn FnMut(Pat
         }
     }
     Ok(())
+}
+
+/// The encoding javac reads the sources in: maven-compiler-plugin's `<encoding>`, else the
+/// project encoding the user chose (Settings › Editor › File Encodings; a WHATWG label, which
+/// `Charset.forName` accepts), else javac's own UTF-8 default (#11792).
+fn effective_encoding<'a>(config: Option<&'a str>, project: Option<&'a str>) -> Option<&'a str> {
+    let named = config.map(str::trim).filter(|e| !e.is_empty());
+    named.or_else(|| {
+        project
+            .map(str::trim)
+            .filter(|e| !e.is_empty() && !e.eq_ignore_ascii_case("utf-8") && !e.eq_ignore_ascii_case("utf8"))
+    })
 }
 
 /// A javac debug-info option (`-g`, `-g:none`, `-g:lines,vars`). The IDE's build always
@@ -1866,7 +1881,7 @@ impl JavaBuild<'_> {
             processor_path: config.processor_path.unwrap_or_default(),
             jvm_args: with_heap_limit(jvm_config(top, &subdir(self.root, top.rel_dir())), self.javac_heap_mb),
             java_home,
-            encoding: config.encoding.as_deref(),
+            encoding: effective_encoding(config.encoding.as_deref(), self.project_encoding),
             state_file: state_path(dir, project, test, "compile"),
             generated_dir,
             force,
