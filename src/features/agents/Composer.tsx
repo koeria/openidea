@@ -313,6 +313,7 @@ export interface ComposerProps {
   hideStash?: boolean;
   /** Prevent editing text while a submission is in flight. */
   readOnly?: boolean;
+  resizable?: boolean;
   /** Opens the per-session MCP servers picker when `/mcp` is run. */
   onOpenMcp?: () => void;
   /** Names `@` offers above the files, by group. */
@@ -470,6 +471,8 @@ export function Composer(props: ComposerProps) {
   /** The third backtick landed while an input method kept a composition open: transform at compositionend. */
   const pendingFence = useRef(false);
   const [expanded, setExpanded] = useState(false);
+  const [manualHeight, setManualHeight] = useState<number>();
+  const resizeDrag = useRef<{ pointerId: number; y: number; lastY: number; height: number } | null>(null);
   const [suggestionCycle, setSuggestionCycle] = useState<{ key: string; index: number }>({ key: "", index: 0 });
   const suggestions = props.suggestions?.filter((s) => s.trim().length > 0) ?? [];
   const suggestionsKey = suggestions.join("\0");
@@ -2180,6 +2183,11 @@ export function Composer(props: ComposerProps) {
   const addAnchor = props.addContextRef ?? ownAddAnchor;
   const showContext = chip || unplacedImages.length > 0 || attached.length > 0;
   const showExpand = expanded || text.includes("\n") || text.length >= 120;
+  const canResize = props.resizable && !props.readOnly && !expanded;
+  const resizeEditor = (height: number) => {
+    const max = Math.min(560, Math.round(window.innerHeight * 0.65));
+    setManualHeight(Math.max(34, Math.min(max, Math.round(height))));
+  };
 
   return (
     <div
@@ -2192,6 +2200,11 @@ export function Composer(props: ComposerProps) {
         props.className,
       )}
       data-agent-composer=""
+      style={
+        canResize && manualHeight !== undefined
+          ? ({ "--composer-manual-height": `${manualHeight}px` } as CSSProperties)
+          : undefined
+      }
       data-completing={open ? "" : undefined}
       data-expanded={expanded ? "" : undefined}
       data-escape-owner={props.onEscape ? "" : undefined}
@@ -2224,6 +2237,42 @@ export function Composer(props: ComposerProps) {
         }
       }}
     >
+      {canResize && (
+        <div
+          role="separator"
+          tabIndex={0}
+          aria-label={tx("Resize message editor")}
+          className={styles.resizeHandle}
+          onPointerDown={(e) => {
+            if (e.button !== 0 || !e.isPrimary || !viewRef.current) return;
+            resizeDrag.current = {
+              pointerId: e.pointerId,
+              y: e.clientY,
+              lastY: e.clientY,
+              height: viewRef.current.scrollDOM.getBoundingClientRect().height,
+            };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const drag = resizeDrag.current;
+            if (drag?.pointerId === e.pointerId && drag.lastY !== e.clientY) {
+              drag.lastY = e.clientY;
+              resizeEditor(drag.height + drag.y - e.clientY);
+            }
+          }}
+          onLostPointerCapture={() => {
+            resizeDrag.current = null;
+          }}
+          onKeyDown={(e) => {
+            const scroller = viewRef.current?.scrollDOM;
+            if (!scroller || !["ArrowUp", "ArrowDown", "Home"].includes(e.key)) return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key === "Home") setManualHeight(undefined);
+            else resizeEditor(scroller.getBoundingClientRect().height + (e.key === "ArrowUp" ? 12 : -12));
+          }}
+        />
+      )}
       {open && completionAnchor && (
         <Popup
           open

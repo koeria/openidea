@@ -91,6 +91,33 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("dragging the composer top edge resizes the message field", async ({ workbench: page }, info) => {
+  await openTask(page);
+  const box = page.getByRole("textbox", { name: "Message", exact: true }).filter({ visible: true });
+  await box.fill("A short draft");
+  const composer = page.locator("[data-agent-composer]:visible").filter({ has: box });
+  const field = composer.locator(".cm-scroller");
+  const initial = (await field.boundingBox())!.height;
+  await composer.screenshot({ path: info.outputPath("composer-initial.png"), animations: "disabled" });
+  const top = (await composer.boundingBox())!;
+  const x = top.x + top.width / 2;
+  await page.mouse.move(x, top.y + 1);
+  await page.mouse.down();
+  await page.mouse.move(x, top.y - 79, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(async () => (await field.boundingBox())!.height).toBeGreaterThan(initial + 60);
+  await expect(box).toHaveText("A short draft");
+  await composer.screenshot({ path: info.outputPath("composer-dragged.png"), animations: "disabled" });
+  const handle = composer.getByRole("separator", { name: "Resize message editor" });
+  const dragged = (await field.boundingBox())!.height;
+  await handle.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect.poll(async () => (await field.boundingBox())!.height).toBeLessThan(dragged);
+  await page.keyboard.press("Home");
+  await expect.poll(async () => (await field.boundingBox())!.height).toBe(initial);
+  await expect(box).toHaveText("A short draft");
+});
+
 // Every row of the text area, down to the toolbar row, puts the caret in the message.
 test("clicking anywhere in the composer's text area focuses the message", async ({ workbench: page }) => {
   await openTask(page);

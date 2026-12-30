@@ -1054,6 +1054,7 @@ export function SessionComposer({
       )}
       <Composer
         id={task.id}
+        resizable={!phone}
         optimization={
           !task.remote &&
           !queuedEdit &&
