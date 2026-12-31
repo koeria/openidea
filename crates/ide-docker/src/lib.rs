@@ -212,6 +212,8 @@ fn run(ep: &ResolvedEndpoint<'_>, args: &[&str], timeout: Duration) -> IdeResult
     if out.success { Ok(out.stdout) } else { Err(failure(args, &out.stderr, &out.stdout)) }
 }
 
+pub mod managed_volumes;
+
 fn failure(args: &[&str], stderr: &str, stdout: &str) -> IdeError {
     let msg = [stderr, stdout].iter().map(|s| s.trim()).find(|s| !s.is_empty()).unwrap_or_default();
     let msg = msg.strip_prefix("Error response from daemon: ").unwrap_or(msg).to_owned();
