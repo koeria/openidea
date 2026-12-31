@@ -157,7 +157,8 @@ mod tests {
         let [first, second, ..] = names("a");
         let other = &names("b")[0];
         let listed = format!("{other}\t{other}\n{first}\t{first}\n");
-        assert_eq!(owned_volumes("a", &listed).unwrap(), [first.clone()]);
+        let owned = owned_volumes("a", &listed).unwrap();
+        assert_eq!(owned, std::slice::from_ref(&first));
         assert!(owned_volumes("a", &format!("{listed}{second}\t\n")).is_none());
         assert!(owned_volumes("a", &format!("{second}\t{first}")).is_none());
         assert!(owned_volumes("", "").is_none());
@@ -170,7 +171,9 @@ mod tests {
         let first = mount_args(key, "/home/node").unwrap();
         assert_eq!(first, mount_args(key, "/home/node").unwrap());
         assert_eq!(first.len(), 10);
-        for (pair, name) in first.chunks_exact(2).zip(names(key)) {
+        let (pairs, remainder) = first.as_chunks::<2>();
+        assert!(remainder.is_empty());
+        for (pair, name) in pairs.iter().zip(names(key)) {
             assert_eq!(pair[0], "--mount");
             assert!(pair[1].starts_with(&format!("type=volume,source={name},target=/home/node/")));
             assert!(!names("/work/b/devcontainer.json").contains(&name));
