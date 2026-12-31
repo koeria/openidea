@@ -395,7 +395,7 @@ pub enum PluginEvent {
     /// Open a plugin-started task in the invoking window's Agents window (API 1.21):
     /// created unsent, with `prompt` in its message field for the user to review and send.
     #[serde(rename_all = "camelCase")]
-    OpenAgentTask { task_id: String, prompt: String },
+    OpenAgentTask { plugin_id: String, task_id: String, prompt: String },
     /// Complete replacement of one plugin's clickable console link rules (API 1.21).
     #[serde(rename_all = "camelCase")]
     ConsoleLinksChanged { plugin_id: String, rules: Vec<ide_plugin::ConsoleLinkRule> },

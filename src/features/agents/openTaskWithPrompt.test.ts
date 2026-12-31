@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentTask } from "@/bindings";
 import type { ComposerDraft } from "./composerModel";
 import { SESSION_KIND, TOOL_WINDOW, sessionKey } from "./model";
-import { composerDraft, openTaskWithPrompt, useAgents } from "./store";
+import { composerDraft, openTaskWithPrompt, updateComposer, useAgents } from "./store";
 import { installTaskWindowRouting } from "./taskWindowRouting";
 
 const mocks = vi.hoisted(() => ({
@@ -42,12 +42,13 @@ beforeEach(() => {
 
 describe("openTaskWithPrompt (plugins' agents.start-task handoff)", () => {
   it("opens the session, prefills its message field and focuses it, without sending", () => {
-    openTaskWithPrompt("t", PROMPT);
+    openTaskWithPrompt("t", PROMPT, "sample");
     expect(mocks.openInput).toHaveBeenCalledWith(
       { kind: SESSION_KIND, key: sessionKey("t"), data: { task: "t", title: "Review me" } },
       { focus: true },
     );
     expect(useAgents.getState().homeOpen).toBe(false);
+    expect(composerDraft("t").pluginId).toBe("sample");
     expect(composerDraft("t").text).toBe(PROMPT);
     expect(useAgents.getState().focus).toEqual({ key: "t", seq: 1 });
     expect(mocks.call).not.toHaveBeenCalled();
@@ -55,7 +56,7 @@ describe("openTaskWithPrompt (plugins' agents.start-task handoff)", () => {
 
   it("prefills and focuses the docked conversation in the Agents tool window", () => {
     useAgents.setState({ sessionLocation: "toolWindow" });
-    openTaskWithPrompt("t", PROMPT);
+    openTaskWithPrompt("t", PROMPT, "sample");
     expect(useAgents.getState().docked).toBe("t");
     expect(mocks.show).toHaveBeenCalledWith(TOOL_WINDOW, true);
     expect(mocks.openInput).not.toHaveBeenCalled();
@@ -73,9 +74,12 @@ describe("openTaskWithPrompt (plugins' agents.start-task handoff)", () => {
     });
     const stop = installTaskWindowRouting(() => true, undefined, { read: () => remote, update });
     try {
-      openTaskWithPrompt("t", PROMPT);
+      openTaskWithPrompt("t", PROMPT, "sample");
       expect(mocks.openInput).not.toHaveBeenCalled();
       expect(remote.text).toBe(PROMPT);
+      expect(remote.pluginId).toBe("sample");
+      updateComposer("t", { text: "" });
+      expect(remote.pluginId).toBeUndefined();
       expect(useAgents.getState().composers.has("t")).toBe(false);
       expect(mocks.call).not.toHaveBeenCalled();
     } finally {

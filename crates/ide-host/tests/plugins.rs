@@ -1990,7 +1990,7 @@ async fn granted_agents_start_task_creates_an_unsent_task() {
     let events = f.take_events();
     assert!(
         events.iter().any(|(client, e)| client.as_deref() == Some("main")
-            && matches!(e, PluginEvent::OpenAgentTask { task_id, prompt } if task_id == &id && prompt == "investigate this")),
+            && matches!(e, PluginEvent::OpenAgentTask { plugin_id, task_id, prompt } if plugin_id == "misbehave" && task_id == &id && prompt == "investigate this")),
         "OpenAgentTask emitted: {events:?}"
     );
     // Detached: the blocking close joins the LSP/index workers, which can stall under nextest.

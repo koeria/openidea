@@ -1154,7 +1154,7 @@ export function handleRuntimeEvent(e: PluginEvent): boolean {
       maybeDatabaseService()?.openTableData(e.sourceId, e.schema, e.table, e.catalog ?? undefined);
       return true;
     case "openAgentTask":
-      maybeAgentsService()?.openTaskWithPrompt(e.taskId, e.prompt);
+      maybeAgentsService()?.openTaskWithPrompt(e.taskId, e.prompt, e.pluginId);
       return true;
     case "consoleLinksChanged":
       setPluginConsoleLinks(e.pluginId, e.rules);

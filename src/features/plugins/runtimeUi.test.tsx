@@ -188,13 +188,17 @@ describe("agent task handoff from a plugin", () => {
   it("opens the task with its prompt through the agents service", () => {
     const openTaskWithPrompt = vi.fn();
     provideAgentsService({ openTaskWithPrompt });
-    expect(handleRuntimeEvent({ type: "openAgentTask", taskId: "t1", prompt: "Summarize the diff" })).toBe(true);
-    expect(openTaskWithPrompt).toHaveBeenCalledWith("t1", "Summarize the diff");
+    expect(
+      handleRuntimeEvent({ type: "openAgentTask", pluginId: "sample", taskId: "t1", prompt: "Summarize the diff" }),
+    ).toBe(true);
+    expect(openTaskWithPrompt).toHaveBeenCalledWith("t1", "Summarize the diff", "sample");
   });
 
   it("is handled gracefully when this window has no agents service", () => {
     provideAgentsService(undefined);
-    expect(handleRuntimeEvent({ type: "openAgentTask", taskId: "t1", prompt: "Summarize the diff" })).toBe(true);
+    expect(
+      handleRuntimeEvent({ type: "openAgentTask", pluginId: "sample", taskId: "t1", prompt: "Summarize the diff" }),
+    ).toBe(true);
   });
 });
 

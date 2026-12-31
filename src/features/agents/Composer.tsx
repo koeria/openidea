@@ -2650,6 +2650,11 @@ export function Composer(props: ComposerProps) {
           <ImagePreview image={preview} anchor={previewAnchor} onClose={() => setPreview(null)} />
         </div>
       )}
+      {draft?.pluginId && text && (
+        <div className={styles.context}>
+          {tx("Prompt from plugin")} <bdi>{draft.pluginId}</bdi>
+        </div>
+      )}
       <div ref={fieldWrapRef} className={styles.fieldWrap}>
         <div ref={hostRef} className={styles.field} />
         {showExpand && (

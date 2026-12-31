@@ -421,6 +421,7 @@ export function updateComposer(key: string, patch: Partial<ComposerDraft>) {
       patch = { ...patch, images, ...(imageSequence && { imageSequence }) };
     }
   }
+  if (patch.text === "") patch = { ...patch, pluginId: undefined };
   if (updateTaskWindowDraft(key, patch)) {
     useAgents.setState({ lastComposer: key });
     return;
@@ -3096,9 +3097,9 @@ export function focusComposer(key: string) {
 }
 
 /** Opens an existing task with `prompt` in its message field, focused, for review before sending. */
-export function openTaskWithPrompt(task: string, prompt: string) {
+export function openTaskWithPrompt(task: string, prompt: string, pluginId: string) {
   openTask(task);
-  updateComposer(task, { text: prompt });
+  updateComposer(task, { text: prompt, pluginId });
   focusComposer(task);
 }
 

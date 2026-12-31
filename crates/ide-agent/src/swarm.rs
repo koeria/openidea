@@ -1112,7 +1112,7 @@ impl AgentManager {
             preface: COORDINATOR_GUIDE.into(),
             machine: None,
         };
-        let task = match self.create_with_meta(req, None, None, Some(seat)).await {
+        let task = match self.create_with_meta(req, None, None, Some(seat), false).await {
             Ok(task) => task,
             Err(e) => {
                 self.swarms.runs.lock().remove(&id);
@@ -1788,7 +1788,7 @@ impl AgentManager {
             preface,
             machine,
         };
-        self.create_with_meta(req, Some(title), None, Some(seat)).await
+        self.create_with_meta(req, Some(title), None, Some(seat), false).await
     }
 
     // -----------------------------------------------------------------------------------------

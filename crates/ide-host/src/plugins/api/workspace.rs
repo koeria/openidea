@@ -144,7 +144,7 @@ impl PluginWorkspace for HostWorkspace {
         crate::ai_policy::require(&project.root).map_err(failed)?;
         if let Some((session_id, cwd)) = fork {
             // The fork path validates the recording and builds the invocation itself.
-            return Ok(project.agents.fork_session(provider, session_id, cwd).map_err(failed)?.id);
+            return Ok(project.agents.fork_plugin_session(provider, session_id, cwd).map_err(failed)?.id);
         }
         let request = ide_agent::NewAgentTask {
             prompt: ide_agent::AgentPrompt { text: prompt.to_owned(), ..Default::default() },
@@ -154,7 +154,7 @@ impl PluginWorkspace for HostWorkspace {
             idle: true,
             ..Default::default()
         };
-        Ok(host.runtime.block_on(project.agents.create(request)).map_err(failed)?.id)
+        Ok(host.runtime.block_on(project.agents.create_plugin_task(request)).map_err(failed)?.id)
     }
 
     fn agent_usage_limits(

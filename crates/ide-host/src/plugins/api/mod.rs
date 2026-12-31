@@ -3599,9 +3599,14 @@ impl HostApi for PluginApi {
             .workspace()
             .ok_or_else(|| HostError::NotFound("window project".into()))?
             .start_agent_task(client, provider, prompt, fork)?;
-        self.shared
-            .sink
-            .emit(Some(client), PluginEvent::OpenAgentTask { task_id: task_id.clone(), prompt: prompt.to_owned() });
+        self.shared.sink.emit(
+            Some(client),
+            PluginEvent::OpenAgentTask {
+                plugin_id: self.id().to_owned(),
+                task_id: task_id.clone(),
+                prompt: prompt.to_owned(),
+            },
+        );
         Ok(task_id)
     }
     fn agent_usage_limits(

@@ -34,6 +34,7 @@ export interface FileRef {
 }
 
 export interface ComposerDraft {
+  pluginId?: string;
   /** A removal lasts through this draft, then until the editor changes files. */
   removedEditor?: { path: string; untilSend: boolean };
   targetProvider?: string;

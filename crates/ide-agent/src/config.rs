@@ -194,6 +194,22 @@ fn wanted_val(wanted: &[crate::model::AgentConfigChoice], id: &str) -> Option<St
     wanted.iter().find(|c| c.id == id).map(|c| c.value.clone())
 }
 
+/// Set both the visible picker and the choices applied when the provider connects.
+pub(crate) fn plugin_approvals(
+    provider: &str,
+    config: &mut [AgentConfigOption],
+    wanted: &mut Vec<crate::model::AgentConfigChoice>,
+) {
+    clamp_automation_permissions(
+        provider,
+        // Default automation mode makes Codex read-only; Assisted with Ask requests approval.
+        Some(crate::automation::AutomationPermissionMode::Assisted),
+        ide_core::settings::NewTaskApprovals::Ask,
+        config,
+        wanted,
+    );
+}
+
 /// Applies an automation's permission policy (`mode`) to `config` and `wanted`, enforcing the
 /// user's interactive approval setting (`interactive`) as a strict ceiling. When `mode` is `None`
 /// (an in-session `/loop` or `Send Later` turn), clamps any bypass options down when `interactive`
@@ -1215,6 +1231,15 @@ mod tests {
             set_request(select, "ask"),
             ("session/set_config_option", json!({"configId": "mode", "value": "ask"}))
         );
+    }
+
+    #[test]
+    fn plugin_drafts_force_ask_without_a_cached_catalog() {
+        for (provider, expected) in [("claude", "default"), ("codex", "ask"), ("codex-acp", "ask")] {
+            let mut wanted = Vec::new();
+            plugin_approvals(provider, &mut [], &mut wanted);
+            assert_eq!(wanted_val(&wanted, "mode").as_deref(), Some(expected), "{provider}");
+        }
     }
 
     #[test]

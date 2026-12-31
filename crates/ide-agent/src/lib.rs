@@ -3330,6 +3330,21 @@ impl AgentManager {
     /// recording as the agent's own fork, under an id the host chooses. The session must
     /// belong to this project and have been recorded in `cwd`.
     pub fn fork_session(&self, provider: &str, session_id: &str, cwd: &Path) -> IdeResult<AgentTask> {
+        self.fork_session_inner(provider, session_id, cwd, false)
+    }
+
+    /// A plugin supplies the first prompt, not the user. Start in Ask even with a Bypass preference.
+    pub fn fork_plugin_session(&self, provider: &str, session_id: &str, cwd: &Path) -> IdeResult<AgentTask> {
+        self.fork_session_inner(provider, session_id, cwd, true)
+    }
+
+    fn fork_session_inner(
+        &self,
+        provider: &str,
+        session_id: &str,
+        cwd: &Path,
+        plugin_prompt: bool,
+    ) -> IdeResult<AgentTask> {
         if !RECORDED_SESSION_AGENTS.contains(&provider) {
             return Err(IdeError::invalid(format!("cannot fork {provider} sessions")));
         }
@@ -3355,7 +3370,11 @@ impl AgentManager {
         let root = self.shared.paths.project_root.clone();
         let linked = inspect_linked_worktree_safe(&self.shared, &root, &recorded);
         let project = self.shared.project_of(&recorded, linked.as_ref());
-        let config = self.shared.known_config(&spec.id);
+        let mut config = self.shared.known_config(&spec.id);
+        let mut wanted = Vec::new();
+        if plugin_prompt {
+            config::plugin_approvals(spec.base_id(), &mut config, &mut wanted);
+        }
         let now = now_ms();
         let id = uuid::Uuid::new_v4().simple().to_string();
         // The host names the fork's session id for claude; codex and Copilot assign their own.
@@ -3408,7 +3427,7 @@ impl AgentManager {
             task: task.clone(),
             session_id: target.clone(),
             entries: Vec::new(),
-            wanted: Vec::new(),
+            wanted,
             pending_model: None,
             pending_switch: None,
             before: BTreeMap::new(),
@@ -3452,7 +3471,13 @@ impl AgentManager {
         if req.swarm {
             return self.create_swarm_coordinator(req).await;
         }
-        self.create_with_meta(req, None, None, None).await
+        self.create_with_meta(req, None, None, None, false).await
+    }
+
+    /// Creates an unsent plugin draft without inheriting automatic approvals.
+    pub async fn create_plugin_task(&self, mut req: NewAgentTask) -> IdeResult<AgentTask> {
+        req.idle = true;
+        self.create_with_meta(req, None, None, None, true).await
     }
 
     /// Creates an automated task with an explicit display title and [`automation::AgentTaskAutomation`] provenance.
@@ -3462,7 +3487,7 @@ impl AgentManager {
         title: String,
         automation: automation::AgentTaskAutomation,
     ) -> IdeResult<AgentTask> {
-        self.create_with_meta(req, Some(title), Some(automation), None).await
+        self.create_with_meta(req, Some(title), Some(automation), None, false).await
     }
 
     async fn create_with_meta(
@@ -3471,6 +3496,7 @@ impl AgentManager {
         explicit_title: Option<String>,
         automation_meta: Option<automation::AgentTaskAutomation>,
         seat: Option<swarm::Seat>,
+        plugin_prompt: bool,
     ) -> IdeResult<AgentTask> {
         let spec = self
             .shared
@@ -3642,6 +3668,9 @@ impl AgentManager {
         // Until the session reports its own, show what the agent offered last time with the choices applied.
         let mut wanted = req.config;
         let mut config = self.shared.session_config(&spec.id, &wanted);
+        if plugin_prompt {
+            config::plugin_approvals(spec.base_id(), &mut config, &mut wanted);
+        }
         if let Some(meta) = &automation_meta {
             let interactive = self
                 .shared
